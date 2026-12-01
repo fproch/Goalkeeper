@@ -40,7 +40,9 @@ export function createView(
   return {
     scale,
     offsetX: (canvasW - contentW) / 2,
-    offsetY: (canvasH - contentH) / 2,
+    // Prefer the top of the panel so leftover height sits below the pitch,
+    // closer to the playback controls rather than as empty sky above.
+    offsetY: pad + Math.max(0, (usableH - contentH) * 0.12),
     width: canvasW,
     height: canvasH,
   }
