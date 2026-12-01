@@ -1,6 +1,10 @@
-# Brankářské úhly
+# Goalkeeper (Brankářské úhly)
 
 Tréninková webová aplikace pro brankáře: vizualizace střeleckého úhlu u brány (rám 68 × 35 m), clonění a náběhů podle JSON skriptu.
+
+**Live app:** https://goalkeeper.apps.grok.bot
+
+**Script agent:** složka [`goalkeeper-script/`](./goalkeeper-script/) — Agent SDK bot (video nebo slovní popis → JSON pro Load paste). Není druhá webová aplikace.
 
 ## Spuštění
 
