@@ -1,0 +1,1556 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>Brankářský trénink — úhly a blokování</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --pitch: #3d9e4f;
+      --pitch-dark: #348a45;
+      --line: #f5f8f4;
+      --ink: #1a2e1c;
+      --panel: #e8f5e9;
+      --panel-edge: #b7d9bc;
+      --accent: #f0b429;
+      --accent-ink: #3a2a00;
+      --danger: #e4572e;
+      --open: #7dff6b;
+      --cone: rgba(255, 236, 100, 0.28);
+      --blocked: rgba(228, 87, 46, 0.85);
+      --btn: #2f7d3c;
+      --btn-hover: #256432;
+      --btn-soft: #fff8e1;
+      --shadow: 0 2px 8px rgba(26, 46, 28, 0.12);
+      --radius: 14px;
+      --font: "Nunito", "Trebuchet MS", sans-serif;
+      --display: "Fredoka", "Nunito", sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse at 20% 0%, #dff5e2 0%, transparent 50%),
+        radial-gradient(ellipse at 90% 100%, #ffe9a8 0%, transparent 45%),
+        linear-gradient(165deg, #c8ebd0 0%, #eef8ef 45%, #fff4d0 100%);
+      color: var(--ink);
+      font-family: var(--font);
+      -webkit-tap-highlight-color: transparent;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .app {
+      height: 100%;
+      width: 100%;
+      max-width: 1400px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      gap: 0.45rem;
+      padding: 0.5rem 0.6rem calc(0.55rem + env(safe-area-inset-bottom));
+      padding-left: max(0.6rem, env(safe-area-inset-left));
+      padding-right: max(0.6rem, env(safe-area-inset-right));
+    }
+
+    header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    header h1 {
+      font-family: var(--display);
+      font-weight: 700;
+      font-size: clamp(1.15rem, 2.8vw, 1.65rem);
+      letter-spacing: -0.02em;
+      color: #1f5c2a;
+    }
+
+    header p {
+      font-size: clamp(0.78rem, 1.6vw, 0.92rem);
+      color: #3d5a40;
+      max-width: 42rem;
+      line-height: 1.35;
+    }
+
+    .stage-wrap {
+      position: relative;
+      min-height: 0;
+      border-radius: calc(var(--radius) + 4px);
+      overflow: hidden;
+      box-shadow: var(--shadow), inset 0 0 0 3px rgba(255, 255, 255, 0.35);
+      background: var(--pitch-dark);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    canvas.dragging { cursor: grabbing; }
+
+    .hud {
+      position: absolute;
+      top: 0.55rem;
+      left: 0.55rem;
+      right: 0.55rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      pointer-events: none;
+    }
+
+    .chip {
+      pointer-events: none;
+      background: rgba(255, 252, 240, 0.92);
+      border: 2px solid rgba(47, 125, 60, 0.25);
+      border-radius: 999px;
+      padding: 0.35rem 0.75rem;
+      font-weight: 800;
+      font-size: clamp(0.8rem, 1.8vw, 0.95rem);
+      color: #1f5c2a;
+      box-shadow: var(--shadow);
+    }
+
+    .chip strong { color: #0d3d16; }
+
+    .toolbar {
+      display: grid;
+      gap: 0.45rem;
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      align-items: center;
+    }
+
+    button, .file-btn {
+      appearance: none;
+      border: none;
+      border-radius: 12px;
+      padding: 0.55rem 0.85rem;
+      min-height: 44px;
+      font-family: var(--font);
+      font-weight: 800;
+      font-size: 0.9rem;
+      background: var(--btn);
+      color: #fff;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    button:active, .file-btn:active { transform: translateY(1px); }
+    button:hover, .file-btn:hover { background: var(--btn-hover); }
+    button.soft { background: var(--btn-soft); color: var(--accent-ink); border: 2px solid #f0c95a; }
+    button.soft:hover { background: #ffe9a0; }
+    button.danger { background: #c44728; }
+    button.danger:hover { background: #a8381d; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .file-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .file-btn input {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem 0.9rem;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #355338;
+    }
+
+    .legend span::before {
+      content: "";
+      display: inline-block;
+      width: 0.7rem;
+      height: 0.7rem;
+      border-radius: 50%;
+      margin-right: 0.3rem;
+      vertical-align: -0.05rem;
+    }
+
+    .legend .gk::before { background: #d4f542; border: 2px solid #6a8a10; }
+    .legend .def::before { background: #3b82f6; }
+    .legend .att::before { background: #ef4444; }
+    .legend .ball::before { background: #fff; border: 2px solid #222; }
+
+    details.script-panel {
+      background: rgba(255, 255, 255, 0.55);
+      border: 2px solid var(--panel-edge);
+      border-radius: var(--radius);
+      padding: 0.35rem 0.65rem 0.55rem;
+    }
+
+    details.script-panel > summary {
+      list-style: none;
+      cursor: pointer;
+      font-family: var(--display);
+      font-weight: 600;
+      font-size: 0.98rem;
+      color: #1f5c2a;
+      padding: 0.35rem 0;
+    }
+
+    details.script-panel > summary::-webkit-details-marker { display: none; }
+
+    .script-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.45rem;
+      margin-top: 0.25rem;
+    }
+
+    @media (min-width: 900px) {
+      .script-grid { grid-template-columns: 1.2fr 1fr; }
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 88px;
+      resize: vertical;
+      border-radius: 10px;
+      border: 2px solid var(--panel-edge);
+      padding: 0.55rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.75rem;
+      background: #fffef8;
+      color: var(--ink);
+      touch-action: auto;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .scrub {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 0.5rem;
+      align-items: center;
+      width: 100%;
+    }
+
+    .scrub input[type="range"] {
+      width: 100%;
+      accent-color: var(--btn);
+      height: 1.4rem;
+    }
+
+    .time-label {
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      min-width: 4.5rem;
+      text-align: center;
+      font-size: 0.85rem;
+    }
+
+    .hint {
+      font-size: 0.78rem;
+      color: #4a6550;
+      line-height: 1.3;
+    }
+
+    @media (orientation: landscape) and (max-height: 700px) {
+      .app { gap: 0.3rem; padding-top: 0.35rem; padding-bottom: 0.35rem; }
+      header p { display: none; }
+      button, .file-btn { min-height: 40px; padding: 0.4rem 0.7rem; font-size: 0.84rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Brankářský trénink</h1>
+      <p>Posuň hráče nebo přehraj situaci a sleduj, jak se mění výhled na bránu.</p>
+    </header>
+
+    <div class="stage-wrap">
+      <canvas id="pitch" aria-label="Fotbalové hřiště — přetahuj hráče a míč"></canvas>
+      <div class="hud">
+        <div class="chip" id="angleChip">Otevřený úhel: <strong>—</strong></div>
+        <div class="chip" id="openChip">Otevřená brána: <strong>—</strong></div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="row">
+        <button type="button" id="btnAddDef" class="soft">+ Obránce</button>
+        <button type="button" id="btnAddAtt" class="soft">+ Útočník</button>
+        <button type="button" id="btnReset">Reset pozic</button>
+        <button type="button" id="btnClear" class="danger">Clear all</button>
+        <div class="legend">
+          <span class="gk">Brankář</span>
+          <span class="def">Obránce</span>
+          <span class="att">Útočník</span>
+          <span class="ball">Míč</span>
+        </div>
+      </div>
+
+      <details class="script-panel" open>
+        <summary>Přehrávání situací / Script playback</summary>
+        <div class="script-grid">
+          <div>
+            <div class="row" style="margin-bottom:0.35rem">
+              <button type="button" id="btnPlay">▶ Play</button>
+              <button type="button" id="btnPause">⏸ Pause</button>
+              <button type="button" id="btnStop">⏹ Stop</button>
+              <button type="button" id="btnRestart">↺ Restart</button>
+              <button type="button" id="btnSample1" class="soft">Demo 1</button>
+              <button type="button" id="btnSample2" class="soft">Demo 2</button>
+            </div>
+            <div class="scrub">
+              <span class="time-label" id="timeNow">0.0 s</span>
+              <input type="range" id="scrubber" min="0" max="1000" value="0" />
+              <span class="time-label" id="timeTotal">0.0 s</span>
+            </div>
+            <p class="hint" style="margin-top:0.35rem">Načti JSON skript ze souboru, vlož do textového pole, nebo spusť vestavěné demo.</p>
+          </div>
+          <div>
+            <div class="row" style="margin-bottom:0.35rem">
+              <label class="file-btn soft">📁 Load script<input type="file" id="fileInput" accept=".json,application/json,text/plain" /></label>
+              <button type="button" id="btnLoadPaste" class="soft">Load paste</button>
+              <button type="button" id="btnExport" class="soft">Export pozic</button>
+            </div>
+            <textarea id="scriptArea" spellcheck="false" placeholder='{"duration":4,"objects":{"ball":[{"t":0,"x":34,"y":35}],"gk":[{"t":0,"x":34,"y":3}]}}'></textarea>
+          </div>
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <script>
+  /**
+   * Goalkeeper angles trainer
+   * Pitch coords in meters; origin at bottom-left of visible pitch (goal line y=0).
+   * Goal centered on goal line. Canvas y grows downward, so we flip when drawing.
+   */
+  (function () {
+    "use strict";
+
+    // --- Official FIFA Laws of the Game (meters) ---
+    // Standard pitch 105 × 68. Visible frame ≈ 1/3 of length from the goal end
+    // (not a full half to halfway). Markings keep exact FIFA ratios.
+    const FULL_L = 105;                 // full pitch length
+    const PITCH_W = 68;                 // full width (touchline to touchline)
+    const VIEW_L = FULL_L / 3;          // 35 m — visible depth: goal line → into field
+    const GOAL_W = 7.32;                // distance between inner sides of posts
+    const GOAL_NET_DEPTH = 2.0;         // visual net only; posts sit on the goal line
+    const SIX_FROM_POST = 5.5;          // goal area: 5.5 m from each post + 5.5 m out
+    const BOX_FROM_POST = 16.5;         // penalty area: 16.5 m from each post + 16.5 m out
+    const GOAL_AREA_D = SIX_FROM_POST;  // 5.5 m
+    const PEN_DEPTH = BOX_FROM_POST;    // 16.5 m
+    const GOAL_AREA_W = GOAL_W + 2 * SIX_FROM_POST; // 18.32 m
+    const PEN_W = GOAL_W + 2 * BOX_FROM_POST;       // 40.32 m
+    const PEN_SPOT = 11;                // penalty mark: 11 m from goal line, centered
+    const PEN_ARC_R = 9.15;             // penalty arc radius from penalty mark
+    const CORNER_R = 1;                 // corner arc radius
+    const LINE_W_M = 0.12;              // ~12 cm — FIFA maximum line width
+    const MARGIN_M = 2.5;               // grass padding outside the visible frame
+    const MID_X = PITCH_W / 2;          // 34 m — centre of goal / pitch
+    // Halfway (52.5 m) and centre circle (r=9.15) are outside VIEW_L — not drawn.
+
+    const PLAYER_R = {
+      gk: 1.05,
+      def: 0.95,
+      att: 0.95,
+      ball: 0.42
+    };
+
+    const LIMITS = { def: { min: 2, max: 4 }, att: { min: 1, max: 3 } };
+
+    // --- DOM ---
+    const canvas = document.getElementById("pitch");
+    const ctx = canvas.getContext("2d");
+    const angleChip = document.getElementById("angleChip");
+    const openChip = document.getElementById("openChip");
+    const scrubber = document.getElementById("scrubber");
+    const timeNow = document.getElementById("timeNow");
+    const timeTotal = document.getElementById("timeTotal");
+    const scriptArea = document.getElementById("scriptArea");
+
+    // --- View transform ---
+    let dpr = 1;
+    let cssW = 0, cssH = 0;
+    let scale = 1;           // px per meter (CSS pixels)
+    let offsetX = 0;         // CSS px
+    let offsetY = 0;
+    // Visible world: x 0..PITCH_W, y 0..VIEW_L (plus margins in fit)
+
+    function worldToScreen(x, y) {
+      // y_meters from goal line → canvas y from bottom
+      return {
+        x: offsetX + x * scale,
+        y: offsetY + (VIEW_L - y) * scale
+      };
+    }
+
+    function screenToWorld(sx, sy) {
+      return {
+        x: (sx - offsetX) / scale,
+        y: VIEW_L - (sy - offsetY) / scale
+      };
+    }
+
+    function fitCanvas() {
+      const wrap = canvas.parentElement;
+      const rect = wrap.getBoundingClientRect();
+      cssW = Math.max(1, rect.width);
+      cssH = Math.max(1, rect.height);
+      dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      canvas.width = Math.floor(cssW * dpr);
+      canvas.height = Math.floor(cssH * dpr);
+      canvas.style.width = cssW + "px";
+      canvas.style.height = cssH + "px";
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Uniform m→px scale (no axis stretch). Symmetric grass; bottom margin ≥ goal net.
+      const padY = Math.max(MARGIN_M, GOAL_NET_DEPTH);
+      const worldW = PITCH_W + MARGIN_M * 2;
+      const worldH = VIEW_L + padY * 2;
+      scale = Math.min(cssW / worldW, cssH / worldH);
+      offsetX = (cssW - PITCH_W * scale) / 2;
+      offsetY = (cssH - VIEW_L * scale) / 2;
+    }
+
+    // --- Entities ---
+    /** @type {{id:string, kind:string, label:string, x:number, y:number, r:number, color:string, stroke:string}[]} */
+    let entities = [];
+    let nextDef = 1;
+    let nextAtt = 1;
+
+    function makeEntity(kind, id, x, y) {
+      const colors = {
+        gk: { fill: "#d4f542", stroke: "#5f7d12" },
+        def: { fill: "#3b82f6", stroke: "#1e3a8a" },
+        att: { fill: "#ef4444", stroke: "#7f1d1d" },
+        ball: { fill: "#ffffff", stroke: "#222222" }
+      };
+      const labels = { gk: "Brankář", def: "Obránce", att: "Útočník", ball: "Míč" };
+      const c = colors[kind];
+      return {
+        id,
+        kind,
+        label: labels[kind],
+        x, y,
+        r: PLAYER_R[kind],
+        color: c.fill,
+        stroke: c.stroke
+      };
+    }
+
+    function defaultSetup() {
+      nextDef = 1;
+      nextAtt = 1;
+      const gx = MID_X;
+      entities = [
+        makeEntity("ball", "ball", gx - 4, 26),
+        makeEntity("gk", "gk", gx, 2.2),
+        makeEntity("def", "def1", gx - 8, 14),
+        makeEntity("def", "def2", gx + 6, 16),
+        makeEntity("att", "att1", gx - 10, 30),
+        makeEntity("att", "att2", gx + 3, 28)
+      ];
+      nextDef = 3;
+      nextAtt = 3;
+    }
+
+    function countKind(kind) {
+      return entities.filter((e) => e.kind === kind).length;
+    }
+
+    function clampEntity(e) {
+      const pad = e.r;
+      e.x = Math.max(pad, Math.min(PITCH_W - pad, e.x));
+      e.y = Math.max(pad * 0.2, Math.min(VIEW_L - pad, e.y));
+    }
+
+    // --- Blocking / angle math ---
+    const GOAL_LEFT = MID_X - GOAL_W / 2;   // = (PITCH_W - GOAL_W) / 2
+    const GOAL_RIGHT = MID_X + GOAL_W / 2;
+    const GOAL_Y = 0;
+
+    /**
+     * Project a blocking circle onto the goal-line interval [GOAL_LEFT, GOAL_RIGHT]
+     * from a shooter's point of view. Returns [a,b] in meters along goal line, or null.
+     */
+    function projectBlockerToGoal(shooter, cx, cy, r) {
+      const bx = shooter.x;
+      const by = shooter.y;
+
+      // Shooter on / behind goal line → no sensible cone toward goal
+      if (by <= 0.05) return null;
+
+      const dx = cx - bx;
+      const dy = cy - by;
+      const dist = Math.hypot(dx, dy);
+
+      // Shooter inside blocker — treat as fully blocking if blocker is toward the goal
+      if (dist <= r + 1e-6) {
+        if (cy < by) return [GOAL_LEFT, GOAL_RIGHT];
+        return null;
+      }
+
+      const sinA = r / dist;
+      if (sinA >= 1) {
+        if (cy < by) return [GOAL_LEFT, GOAL_RIGHT];
+        return null;
+      }
+      const ang = Math.atan2(dx, -dy); // 0 = toward goal (−y), + = to the right in pitch x
+      const half = Math.asin(sinA);
+
+      function rayHit(a) {
+        const dirX = Math.sin(a);
+        const dirY = -Math.cos(a);
+        if (Math.abs(dirY) < 1e-9) return null;
+        const t = (GOAL_Y - by) / dirY;
+        if (t <= 0) return null;
+        return bx + t * dirX;
+      }
+
+      let x1 = rayHit(ang - half);
+      let x2 = rayHit(ang + half);
+
+      if (Math.abs(cy) <= r) {
+        const span = Math.sqrt(Math.max(0, r * r - cy * cy));
+        const gx0 = cx - span;
+        const gx1 = cx + span;
+        if (x1 == null && x2 == null) {
+          x1 = gx0;
+          x2 = gx1;
+        } else {
+          if (x1 == null) x1 = gx0;
+          if (x2 == null) x2 = gx1;
+          x1 = Math.min(x1, gx0);
+          x2 = Math.max(x2, gx1);
+        }
+      }
+
+      if (x1 == null || x2 == null) return null;
+      let lo = Math.min(x1, x2);
+      let hi = Math.max(x1, x2);
+
+      lo = Math.max(lo, GOAL_LEFT);
+      hi = Math.min(hi, GOAL_RIGHT);
+      if (hi - lo < 1e-4) return null;
+      return [lo, hi];
+    }
+
+    function mergeIntervals(intervals) {
+      if (!intervals.length) return [];
+      const sorted = intervals.slice().sort((a, b) => a[0] - b[0]);
+      const out = [sorted[0].slice()];
+      for (let i = 1; i < sorted.length; i++) {
+        const cur = sorted[i];
+        const last = out[out.length - 1];
+        if (cur[0] <= last[1] + 1e-6) last[1] = Math.max(last[1], cur[1]);
+        else out.push(cur.slice());
+      }
+      return out;
+    }
+
+    function complementIntervals(blocked, left, right) {
+      const open = [];
+      let cursor = left;
+      for (const [a, b] of blocked) {
+        if (a > cursor + 1e-6) open.push([cursor, a]);
+        cursor = Math.max(cursor, b);
+      }
+      if (cursor < right - 1e-6) open.push([cursor, right]);
+      return open;
+    }
+
+    /** Defenders + goalkeeper block shots; attackers do not block each other. */
+    function defensiveBlockers() {
+      return entities.filter((e) => e.kind === "gk" || e.kind === "def");
+    }
+
+    /**
+     * Visibility of the goal from any shooter (ball or attacker).
+     * @param {{x:number,y:number,id?:string}} shooter
+     * @param {{x:number,y:number,r:number}[]} blockers
+     */
+    function computeVisibilityFrom(shooter, blockers) {
+      if (!shooter || shooter.y <= 0.08) {
+        return {
+          valid: false,
+          shooter: shooter || null,
+          open: [],
+          blocked: [],
+          openLen: 0,
+          openPct: 0,
+          openAngleDeg: 0,
+          fullAngleDeg: 0
+        };
+      }
+
+      const raw = [];
+      for (const b of blockers) {
+        // Skip self if somehow included
+        if (shooter.id && b.id && shooter.id === b.id) continue;
+        const seg = projectBlockerToGoal(shooter, b.x, b.y, b.r);
+        if (seg) raw.push(seg);
+      }
+      const blocked = mergeIntervals(raw);
+      const open = complementIntervals(blocked, GOAL_LEFT, GOAL_RIGHT);
+      const openLen = open.reduce((s, [a, c]) => s + (c - a), 0);
+      const openPct = (openLen / GOAL_W) * 100;
+
+      let openAngle = 0;
+      for (const [a, c] of open) {
+        const angL = Math.atan2(a - shooter.x, shooter.y - GOAL_Y);
+        const angR = Math.atan2(c - shooter.x, shooter.y - GOAL_Y);
+        openAngle += Math.abs(angR - angL);
+      }
+      const fullL = Math.atan2(GOAL_LEFT - shooter.x, shooter.y - GOAL_Y);
+      const fullR = Math.atan2(GOAL_RIGHT - shooter.x, shooter.y - GOAL_Y);
+      const fullAngle = Math.abs(fullR - fullL);
+
+      return {
+        valid: true,
+        shooter,
+        open,
+        blocked,
+        openLen,
+        openPct,
+        openAngleDeg: openAngle * (180 / Math.PI),
+        fullAngleDeg: fullAngle * (180 / Math.PI)
+      };
+    }
+
+    function computeBallVisibility() {
+      const ball = entities.find((e) => e.kind === "ball");
+      const vis = computeVisibilityFrom(ball, defensiveBlockers());
+      vis.ball = ball;
+      return vis;
+    }
+
+    function computeAttackerVisibilities() {
+      const blockers = defensiveBlockers();
+      return entities
+        .filter((e) => e.kind === "att")
+        .map((att) => computeVisibilityFrom(att, blockers));
+    }
+
+    // --- Drawing ---
+    function drawPitch() {
+      // Outer grass
+      ctx.fillStyle = "#2f8a40";
+      ctx.fillRect(0, 0, cssW, cssH);
+
+      // Stripes
+      const stripeW = 5; // meters
+      for (let x = 0; x < PITCH_W; x += stripeW) {
+        const p0 = worldToScreen(x, VIEW_L);
+        const p1 = worldToScreen(Math.min(x + stripeW, PITCH_W), 0);
+        ctx.fillStyle = (Math.floor(x / stripeW) % 2 === 0) ? "#3d9e4f" : "#379449";
+        ctx.fillRect(p0.x, p0.y, p1.x - p0.x, p1.y - p0.y);
+      }
+
+      ctx.strokeStyle = varLine();
+      ctx.lineWidth = Math.max(1.5, scale * LINE_W_M);
+      ctx.lineJoin = "round";
+
+      // Touchlines + goal line + open top edge of visible third (not the halfway line)
+      strokeRectM(0, 0, PITCH_W, VIEW_L);
+
+      // Penalty area — 16.5 m from each post, 16.5 m into field
+      const penX = GOAL_LEFT - BOX_FROM_POST;
+      strokeRectM(penX, 0, PEN_W, PEN_DEPTH);
+
+      // Goal area — 5.5 m from each post, 5.5 m into field
+      const gaX = GOAL_LEFT - SIX_FROM_POST;
+      strokeRectM(gaX, 0, GOAL_AREA_W, GOAL_AREA_D);
+
+      // Penalty spot (centred, 11 m from goal line)
+      const ps = worldToScreen(MID_X, PEN_SPOT);
+      ctx.fillStyle = varLine();
+      ctx.beginPath();
+      ctx.arc(ps.x, ps.y, Math.max(2.5, scale * 0.18), 0, Math.PI * 2);
+      ctx.fill();
+
+      // Penalty arc (r = 9.15 m from spot; only the part outside the penalty area)
+      {
+        const penBoxTop = PEN_DEPTH;
+        const dx = Math.sqrt(Math.max(0, PEN_ARC_R * PEN_ARC_R - (penBoxTop - PEN_SPOT) * (penBoxTop - PEN_SPOT)));
+        const a0 = Math.atan2(penBoxTop - PEN_SPOT, -dx);
+        const a1 = Math.atan2(penBoxTop - PEN_SPOT, dx);
+        ctx.beginPath();
+        for (let i = 0; i <= 32; i++) {
+          const t = i / 32;
+          const a = a0 + (a1 - a0) * t;
+          const wx = MID_X + PEN_ARC_R * Math.cos(a);
+          const wy = PEN_SPOT + PEN_ARC_R * Math.sin(a);
+          const p = worldToScreen(wx, wy);
+          if (i === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.stroke();
+      }
+
+      // Goal (posts on goal line + visual net behind)
+      const gL = worldToScreen(GOAL_LEFT, 0);
+      const gR = worldToScreen(GOAL_RIGHT, 0);
+      const depth = GOAL_NET_DEPTH * scale;
+      ctx.fillStyle = "rgba(255,255,255,0.18)";
+      ctx.fillRect(gL.x, gL.y, gR.x - gL.x, depth);
+      ctx.strokeStyle = "#f8faf7";
+      ctx.lineWidth = Math.max(3, scale * 0.2);
+      ctx.beginPath();
+      ctx.moveTo(gL.x, gL.y + depth);
+      ctx.lineTo(gL.x, gL.y);
+      ctx.lineTo(gR.x, gR.y);
+      ctx.lineTo(gR.x, gR.y + depth);
+      ctx.stroke();
+
+      // Corner arcs (r = 1 m) at goal-line corners
+      arcM(0, 0, CORNER_R, 0, Math.PI / 2);
+      arcM(PITCH_W, 0, CORNER_R, Math.PI / 2, Math.PI);
+    }
+
+    function varLine() { return "#f3f7f1"; }
+
+    function strokeRectM(x, y, w, h) {
+      const p0 = worldToScreen(x, y + h);
+      ctx.strokeRect(p0.x, p0.y, w * scale, h * scale);
+    }
+
+    function lineM(x0, y0, x1, y1) {
+      const a = worldToScreen(x0, y0);
+      const b = worldToScreen(x1, y1);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+
+    function arcM(x, y, r, a0, a1) {
+      const p = worldToScreen(x, y);
+      ctx.beginPath();
+      // world angles: 0 = +x, π/2 = +y; screen flips y so negate angles carefully
+      ctx.arc(p.x, p.y, r * scale, -a1, -a0, false);
+      ctx.stroke();
+    }
+
+    /**
+     * Draw a shot cone from shooter to posts (no goal-line strip — that is dual-band).
+     * opts.cone: "ball" | "ballSoft" | "attacker"
+     * opts.emphasize: slightly stronger cone (selected / dragging)
+     * opts.blockedRays: draw dashed rays to blocked edges
+     */
+    function drawConeAndBlocks(vis, opts) {
+      if (!vis.valid || !vis.shooter) return;
+      opts = opts || {};
+      const cone = opts.cone || "ball";
+      const emphasize = !!opts.emphasize;
+      const sh = vis.shooter;
+      const origin = worldToScreen(sh.x, sh.y);
+      const L = worldToScreen(GOAL_LEFT, GOAL_Y);
+      const R = worldToScreen(GOAL_RIGHT, GOAL_Y);
+      const boost = emphasize ? 1.4 : 1;
+
+      // Soft sector fill
+      ctx.beginPath();
+      ctx.moveTo(origin.x, origin.y);
+      ctx.lineTo(L.x, L.y);
+      ctx.lineTo(R.x, R.y);
+      ctx.closePath();
+      if (cone === "ball") {
+        ctx.fillStyle = "rgba(255, 230, 80, 0.30)";
+      } else if (cone === "ballSoft") {
+        ctx.fillStyle = "rgba(255, 230, 80, 0.12)";
+      } else {
+        ctx.fillStyle = "rgba(255, 120, 70, " + (0.11 * boost).toFixed(3) + ")";
+      }
+      ctx.fill();
+
+      // Edge rays
+      if (cone === "ball") {
+        ctx.strokeStyle = "rgba(255, 245, 160, 0.95)";
+        ctx.lineWidth = Math.max(2, scale * 0.08);
+      } else if (cone === "ballSoft") {
+        ctx.strokeStyle = "rgba(255, 245, 160, 0.45)";
+        ctx.lineWidth = Math.max(1.2, scale * 0.05);
+      } else {
+        ctx.strokeStyle = "rgba(255, 140, 90, " + (0.50 * boost).toFixed(3) + ")";
+        ctx.lineWidth = Math.max(1.2, scale * (emphasize ? 0.07 : 0.045));
+      }
+      ctx.beginPath();
+      ctx.moveTo(origin.x, origin.y);
+      ctx.lineTo(L.x, L.y);
+      ctx.moveTo(origin.x, origin.y);
+      ctx.lineTo(R.x, R.y);
+      ctx.stroke();
+
+      if (opts.blockedRays && vis.blocked && vis.blocked.length) {
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([6, 5]);
+        ctx.strokeStyle = cone === "attacker"
+          ? "rgba(220, 90, 40, 0.40)"
+          : "rgba(228, 87, 46, 0.55)";
+        for (const [a, c] of vis.blocked) {
+          const pa = worldToScreen(a, GOAL_Y);
+          const pc = worldToScreen(c, GOAL_Y);
+          ctx.beginPath();
+          ctx.moveTo(origin.x, origin.y); ctx.lineTo(pa.x, pa.y);
+          ctx.moveTo(origin.x, origin.y); ctx.lineTo(pc.x, pc.y);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
+    }
+
+    /**
+     * Dual horizontal bands along the full goal width (7.32 m) — NOT left/right split.
+     * Upper band = ball; lower band = selected attacker (or dim placeholder).
+     */
+    function drawDualGoalStrip(ballVis, attVis) {
+      const L = worldToScreen(GOAL_LEFT, GOAL_Y);
+      const R = worldToScreen(GOAL_RIGHT, GOAL_Y);
+      const totalThick = Math.max(16, scale * 1.05);
+      const bandH = totalThick / 2;
+      const gap = 1;
+      // Stack upward from goal line into the pitch (screen −y)
+      const yBall = L.y - bandH / 2 - gap / 2;       // upper band (toward field)
+      const yAtt = L.y + bandH / 2 + gap / 2;        // lower band (toward net / outside)
+
+      function paintBand(vis, yMid, bandThick, active) {
+        const leftX = L.x;
+        const rightX = R.x;
+        // Dim track so the band is always visible
+        ctx.fillStyle = active ? "rgba(255,255,255,0.18)" : "rgba(255,255,255,0.08)";
+        ctx.fillRect(leftX, yMid - bandThick / 2, rightX - leftX, bandThick);
+
+        if (!active || !vis || !vis.valid) return;
+
+        function seg(x0, x1, color, hatch) {
+          const a = worldToScreen(x0, GOAL_Y);
+          const c = worldToScreen(x1, GOAL_Y);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = bandThick - 1;
+          ctx.lineCap = "butt";
+          ctx.beginPath();
+          ctx.moveTo(a.x, yMid);
+          ctx.lineTo(c.x, yMid);
+          ctx.stroke();
+          if (hatch) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(Math.min(a.x, c.x), yMid - bandThick / 2, Math.abs(c.x - a.x), bandThick);
+            ctx.clip();
+            ctx.strokeStyle = "rgba(80, 20, 0, 0.45)";
+            ctx.lineWidth = 1.5;
+            const step = 6;
+            const minX = Math.min(a.x, c.x) - bandThick;
+            const maxX = Math.max(a.x, c.x) + bandThick;
+            for (let x = minX; x < maxX; x += step) {
+              ctx.beginPath();
+              ctx.moveTo(x, yMid - bandThick);
+              ctx.lineTo(x + bandThick, yMid + bandThick);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        }
+
+        for (const [a, c] of vis.blocked) seg(a, c, "rgba(228, 87, 46, 0.92)", true);
+        for (const [a, c] of vis.open) seg(a, c, "rgba(90, 255, 90, 0.95)", false);
+      }
+
+      paintBand(ballVis, yBall, bandH, true);
+      paintBand(attVis, yAtt, bandH, !!(attVis && attVis.valid));
+
+      // Tiny side labels
+      const labelX = L.x - Math.max(6, scale * 0.35);
+      ctx.save();
+      ctx.font = `800 ${Math.max(9, scale * 0.7)}px Nunito, sans-serif`;
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(255,255,255,0.85)";
+      ctx.fillStyle = "#1f5c2a";
+      ctx.strokeText("Míč", labelX, yBall);
+      ctx.fillText("Míč", labelX, yBall);
+      ctx.fillStyle = attVis && attVis.valid ? "#9a2a10" : "rgba(80,80,80,0.45)";
+      ctx.strokeText("Útočník", labelX, yAtt);
+      ctx.fillText("Útočník", labelX, yAtt);
+      ctx.restore();
+    }
+
+    function drawAttackerOpenLabel(vis, emphasize) {
+      if (!vis.valid || !vis.shooter) return;
+      const p = worldToScreen(vis.shooter.x, vis.shooter.y);
+      const rr = (vis.shooter.r || PLAYER_R.att) * scale;
+      const text = vis.openPct.toFixed(0) + "%";
+      const fontPx = emphasize
+        ? Math.max(12, scale * 1.05)
+        : Math.max(10, scale * 0.85);
+      ctx.font = `800 ${fontPx}px Nunito, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      const ty = p.y + rr + 3;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(255,255,255,0.85)";
+      ctx.strokeText(text, p.x, ty);
+      ctx.fillStyle = emphasize ? "#9a2a10" : "rgba(120, 40, 20, 0.75)";
+      ctx.fillText(text, p.x, ty);
+    }
+
+    function drawEntity(e) {
+      const p = worldToScreen(e.x, e.y);
+      const rr = e.r * scale;
+      const selected = selectedId != null && e.id === selectedId;
+
+      // Soft shadow
+      ctx.beginPath();
+      ctx.fillStyle = "rgba(0,0,0,0.18)";
+      ctx.ellipse(p.x + 2, p.y + rr * 0.55, rr * 0.85, rr * 0.35, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Selection ring (behind fill)
+      if (selected) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rr + Math.max(5, scale * 0.35), 0, Math.PI * 2);
+        ctx.strokeStyle = e.kind === "att" ? "rgba(255, 90, 40, 0.95)" : "rgba(255, 220, 60, 0.95)";
+        ctx.lineWidth = Math.max(3, scale * 0.18);
+        ctx.stroke();
+      }
+
+      ctx.beginPath();
+      ctx.fillStyle = e.color;
+      ctx.strokeStyle = e.stroke;
+      ctx.lineWidth = Math.max(2, scale * 0.1);
+      ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      if (e.kind === "ball") {
+        ctx.strokeStyle = "rgba(0,0,0,0.35)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, rr * 0.55, 0.2, Math.PI * 1.1);
+        ctx.stroke();
+      }
+
+      // Label
+      const label = shortLabel(e);
+      ctx.font = `700 ${Math.max(11, scale * 0.95)}px Nunito, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "bottom";
+      const ty = p.y - rr - (selected ? 10 : 4);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(20,40,20,0.35)";
+      ctx.strokeText(label, p.x, ty);
+      ctx.fillStyle = "#143018";
+      ctx.fillText(label, p.x, ty);
+    }
+
+    function shortLabel(e) {
+      if (e.kind === "gk") return "Brankář";
+      if (e.kind === "ball") return "Míč";
+      if (e.kind === "def") return "Obránce";
+      if (e.kind === "att") return "Útočník";
+      return e.label;
+    }
+
+    function updateChips(ballVis, attVis) {
+      // Primary = ball; secondary line when an attacker is selected
+      const ballBit = (!ballVis || !ballVis.valid)
+        ? 'Míč: <strong>—</strong>'
+        : `Míč: <strong>${ballVis.openPct.toFixed(0)}%</strong> <span style="opacity:.7">(${ballVis.openAngleDeg.toFixed(0)}°)</span>`;
+      angleChip.innerHTML = ballBit;
+
+      if (attVis && attVis.valid) {
+        openChip.innerHTML = `Útočník: <strong>${attVis.openPct.toFixed(0)}%</strong> <span style="opacity:.7">(${attVis.openAngleDeg.toFixed(0)}°)</span>`;
+      } else {
+        openChip.innerHTML = 'Útočník: <strong style="opacity:.45">—</strong>';
+      }
+    }
+
+    function selectedAttacker() {
+      if (!selectedId) return null;
+      const e = entities.find((x) => x.id === selectedId);
+      return e && e.kind === "att" ? e : null;
+    }
+
+    function render() {
+      ctx.clearRect(0, 0, cssW, cssH);
+      drawPitch();
+
+      // Drop stale selection if entity was removed
+      if (selectedId && !entities.some((e) => e.id === selectedId)) selectedId = null;
+
+      const attVisList = computeAttackerVisibilities();
+      const ballVis = computeBallVisibility();
+      const selAtt = selectedAttacker();
+      const selVis = selAtt
+        ? attVisList.find((v) => v.shooter && v.shooter.id === selAtt.id)
+        : null;
+
+      // Cones: ball always primary-ish; attackers light; selected attacker emphasized
+      for (const av of attVisList) {
+        const isSel = !!(selAtt && av.shooter && av.shooter.id === selAtt.id);
+        drawConeAndBlocks(av, {
+          cone: "attacker",
+          emphasize: isSel,
+          blockedRays: isSel
+        });
+      }
+      drawConeAndBlocks(ballVis, {
+        cone: selAtt ? "ballSoft" : "ball",
+        emphasize: false,
+        blockedRays: !selAtt
+      });
+
+      // Dual goal strip: upper = Míč (always), lower = selected Útočník
+      drawDualGoalStrip(ballVis, selVis || null);
+
+      // Draw attackers under, then defenders, gk, ball on top
+      const zOrder = { att: 0, def: 1, gk: 2, ball: 3 };
+      const sorted = entities.slice().sort((a, b) => zOrder[a.kind] - zOrder[b.kind]);
+      for (const e of sorted) drawEntity(e);
+
+      for (const av of attVisList) {
+        const emph = !!(selAtt && av.shooter && av.shooter.id === selAtt.id);
+        drawAttackerOpenLabel(av, emph);
+      }
+
+      updateChips(ballVis, selVis || null);
+    }
+
+    // --- Pointer drag + selection ---
+    let dragId = null;
+    let pointerId = null;
+    let selectedId = null; // entity id; attacker selection drives thick goal strip
+    let activeInput = null; // "pointer" | "touch" | "mouse" — avoid double-binding fights
+
+    function pickEntity(sx, sy) {
+      // Closest within touch target; slight preference for ball/gk/def when nearly tied.
+      // BUGFIX: old score used order{att:0}*1000 - d ⇒ attackers only won if d < 1px.
+      const kindBias = { ball: 3, gk: 2, def: 1, att: 0 };
+      let best = null;
+      let bestScore = -Infinity;
+      for (const e of entities) {
+        const p = worldToScreen(e.x, e.y);
+        // Generous finger target — attackers need at least as large a target as others
+        const hitR = Math.max(e.r * scale * 1.35, 28);
+        const d = Math.hypot(sx - p.x, sy - p.y);
+        if (d <= hitR) {
+          // Primary: nearer wins; bias only breaks near-ties (~8px)
+          const score = -d + kindBias[e.kind] * 0.5;
+          if (score > bestScore) {
+            bestScore = score;
+            best = e;
+          }
+        }
+      }
+      return best;
+    }
+
+    function eventPos(ev) {
+      const rect = canvas.getBoundingClientRect();
+      let clientX, clientY;
+      if (ev.touches && ev.touches.length) {
+        clientX = ev.touches[0].clientX;
+        clientY = ev.touches[0].clientY;
+      } else if (ev.changedTouches && ev.changedTouches.length) {
+        clientX = ev.changedTouches[0].clientX;
+        clientY = ev.changedTouches[0].clientY;
+      } else {
+        clientX = ev.clientX;
+        clientY = ev.clientY;
+      }
+      return { x: clientX - rect.left, y: clientY - rect.top };
+    }
+
+    function beginDrag(ev, inputKind) {
+      if (activeInput && activeInput !== inputKind && dragId != null) return;
+      if (playback.playing) stopPlayback(false);
+      const pos = eventPos(ev);
+      const hit = pickEntity(pos.x, pos.y);
+      if (!hit) {
+        // Tap empty pitch clears attacker selection (strip → ball)
+        if (selectedId) {
+          selectedId = null;
+          scheduleDraw();
+        }
+        return;
+      }
+      activeInput = inputKind;
+      dragId = hit.id;
+      pointerId = ev.pointerId != null ? ev.pointerId : null;
+      // Selecting: attackers (and ball) update who owns the thick strip
+      if (hit.kind === "att" || hit.kind === "ball") selectedId = hit.id;
+      canvas.classList.add("dragging");
+      if (ev.cancelable) ev.preventDefault();
+      if (inputKind === "pointer" && canvas.setPointerCapture && ev.pointerId != null) {
+        try { canvas.setPointerCapture(ev.pointerId); } catch (_) {}
+      }
+      scheduleDraw();
+    }
+
+    function moveDrag(ev, inputKind) {
+      if (dragId == null) return;
+      if (activeInput && activeInput !== inputKind) return;
+      if (ev.pointerId != null && pointerId != null && ev.pointerId !== pointerId) return;
+      const pos = eventPos(ev);
+      const w = screenToWorld(pos.x, pos.y);
+      const e = entities.find((x) => x.id === dragId);
+      if (!e) return;
+      e.x = w.x;
+      e.y = w.y;
+      clampEntity(e);
+      if (ev.cancelable) ev.preventDefault();
+      scheduleDraw();
+    }
+
+    function endDrag(ev, inputKind) {
+      if (dragId == null) return;
+      if (activeInput && activeInput !== inputKind) return;
+      if (ev && ev.pointerId != null && pointerId != null && ev.pointerId !== pointerId) return;
+      dragId = null;
+      pointerId = null;
+      activeInput = null;
+      canvas.classList.remove("dragging");
+      if (ev && ev.cancelable) ev.preventDefault();
+      scheduleDraw();
+    }
+
+    // Prefer Pointer Events when available (iPad Safari / desktop); else touch + mouse.
+    if (window.PointerEvent) {
+      canvas.addEventListener("pointerdown", function (ev) { beginDrag(ev, "pointer"); });
+      canvas.addEventListener("pointermove", function (ev) { moveDrag(ev, "pointer"); });
+      canvas.addEventListener("pointerup", function (ev) { endDrag(ev, "pointer"); });
+      canvas.addEventListener("pointercancel", function (ev) { endDrag(ev, "pointer"); });
+    } else {
+      canvas.addEventListener("touchstart", function (ev) {
+        if (ev.touches.length !== 1) return;
+        beginDrag(ev, "touch");
+      }, { passive: false });
+      canvas.addEventListener("touchmove", function (ev) {
+        moveDrag(ev, "touch");
+      }, { passive: false });
+      canvas.addEventListener("touchend", function (ev) { endDrag(ev, "touch"); }, { passive: false });
+      canvas.addEventListener("touchcancel", function (ev) { endDrag(ev, "touch"); }, { passive: false });
+
+      canvas.addEventListener("mousedown", function (ev) { beginDrag(ev, "mouse"); });
+      window.addEventListener("mousemove", function (ev) { moveDrag(ev, "mouse"); });
+      window.addEventListener("mouseup", function (ev) { endDrag(ev, "mouse"); });
+    }
+
+    let rafDraw = 0;
+    function scheduleDraw() {
+      if (rafDraw) return;
+      rafDraw = requestAnimationFrame(function () {
+        rafDraw = 0;
+        render();
+      });
+    }
+
+    // --- Buttons ---
+    document.getElementById("btnAddDef").addEventListener("click", function () {
+      if (countKind("def") >= LIMITS.def.max) return;
+      const e = makeEntity("def", "def" + nextDef++, MID_X + (nextDef % 3) * 3 - 3, 12 + (nextDef % 2) * 2);
+      clampEntity(e);
+      entities.push(e);
+      scheduleDraw();
+      syncAddButtons();
+    });
+
+    document.getElementById("btnAddAtt").addEventListener("click", function () {
+      if (countKind("att") >= LIMITS.att.max) return;
+      const e = makeEntity("att", "att" + nextAtt++, MID_X - 5 + nextAtt * 2, 28);
+      clampEntity(e);
+      entities.push(e);
+      scheduleDraw();
+      syncAddButtons();
+    });
+
+    document.getElementById("btnReset").addEventListener("click", function () {
+      stopPlayback(true);
+      selectedId = null;
+      defaultSetup();
+      syncAddButtons();
+      scheduleDraw();
+    });
+
+    document.getElementById("btnClear").addEventListener("click", function () {
+      stopPlayback(true);
+      selectedId = null;
+      // Keep only ball + gk centered
+      nextDef = 1;
+      nextAtt = 1;
+      entities = [
+        makeEntity("ball", "ball", MID_X, 24),
+        makeEntity("gk", "gk", MID_X, 2.2)
+      ];
+      syncAddButtons();
+      scheduleDraw();
+    });
+
+    function syncAddButtons() {
+      document.getElementById("btnAddDef").disabled = countKind("def") >= LIMITS.def.max;
+      document.getElementById("btnAddAtt").disabled = countKind("att") >= LIMITS.att.max;
+    }
+
+    // --- Script playback ---
+    const playback = {
+      script: null,
+      playing: false,
+      t: 0,
+      lastTs: 0,
+      raf: 0
+    };
+
+    // Sample scripts (meters within VIEW_L = 35 m, t in seconds)
+    const SAMPLE_1 = {
+      name: "Demo 1 — náběh z křídla / wing cutback",
+      duration: 5,
+      objects: {
+        ball: [
+          { t: 0, x: 12, y: 32 },
+          { t: 2.2, x: 22, y: 26 },
+          { t: 5, x: 30, y: 18 }
+        ],
+        gk: [
+          { t: 0, x: 34, y: 2.5 },
+          { t: 2.2, x: 32, y: 3.2 },
+          { t: 5, x: 31, y: 4 }
+        ],
+        def1: [
+          { t: 0, x: 28, y: 18 },
+          { t: 5, x: 29, y: 16 }
+        ],
+        def2: [
+          { t: 0, x: 40, y: 15 },
+          { t: 5, x: 36, y: 14 }
+        ],
+        att1: [
+          { t: 0, x: 18, y: 30 },
+          { t: 5, x: 28, y: 22 }
+        ],
+        att2: [
+          { t: 0, x: 36, y: 31 },
+          { t: 5, x: 34, y: 20 }
+        ]
+      }
+    };
+
+    const SAMPLE_2 = {
+      name: "Demo 2 — střed a clonění / central screen",
+      duration: 4.5,
+      objects: {
+        ball: [
+          { t: 0, x: 34, y: 32 },
+          { t: 2, x: 34, y: 24 },
+          { t: 4.5, x: 37, y: 16 }
+        ],
+        gk: [
+          { t: 0, x: 34, y: 2.2 },
+          { t: 2, x: 34, y: 3.5 },
+          { t: 4.5, x: 35.5, y: 4.2 }
+        ],
+        def1: [
+          { t: 0, x: 30, y: 14 },
+          { t: 4.5, x: 33, y: 12 }
+        ],
+        def2: [
+          { t: 0, x: 38, y: 14 },
+          { t: 2, x: 36, y: 13 },
+          { t: 4.5, x: 39, y: 15 }
+        ],
+        att1: [
+          { t: 0, x: 32, y: 29 },
+          { t: 4.5, x: 34, y: 18 }
+        ],
+        att2: [
+          { t: 0, x: 42, y: 28 },
+          { t: 4.5, x: 40, y: 19 }
+        ]
+      }
+    };
+
+    function lerp(a, b, u) { return a + (b - a) * u; }
+
+    function sampleTrack(keyframes, t) {
+      if (!keyframes || !keyframes.length) return null;
+      const kf = keyframes.slice().sort((a, b) => a.t - b.t);
+      if (t <= kf[0].t) return { x: kf[0].x, y: kf[0].y };
+      if (t >= kf[kf.length - 1].t) {
+        const last = kf[kf.length - 1];
+        return { x: last.x, y: last.y };
+      }
+      for (let i = 0; i < kf.length - 1; i++) {
+        const a = kf[i], b = kf[i + 1];
+        if (t >= a.t && t <= b.t) {
+          const u = (b.t === a.t) ? 0 : (t - a.t) / (b.t - a.t);
+          // Smoothstep for kid-friendly motion
+          const s = u * u * (3 - 2 * u);
+          return { x: lerp(a.x, b.x, s), y: lerp(a.y, b.y, s) };
+        }
+      }
+      return { x: kf[0].x, y: kf[0].y };
+    }
+
+    function applyScriptAt(t) {
+      const sc = playback.script;
+      if (!sc || !sc.objects) return;
+      // Ensure entities exist for keys
+      ensureEntitiesForScript(sc);
+      for (const [key, frames] of Object.entries(sc.objects)) {
+        const pos = sampleTrack(frames, t);
+        if (!pos) continue;
+        const e = entities.find((en) => en.id === key);
+        if (!e) continue;
+        e.x = pos.x;
+        e.y = pos.y;
+        clampEntity(e);
+      }
+    }
+
+    function ensureEntitiesForScript(sc) {
+      const needed = Object.keys(sc.objects || {});
+      // Always need ball + gk
+      const have = new Set(entities.map((e) => e.id));
+      // Remove extras not in script? Keep flexible: add missing, don't wipe user extras unless ids collide
+      for (const key of needed) {
+        if (have.has(key)) continue;
+        let kind = "def";
+        if (key === "ball") kind = "ball";
+        else if (key === "gk") kind = "gk";
+        else if (key.startsWith("att")) kind = "att";
+        else if (key.startsWith("def")) kind = "def";
+        const frames = sc.objects[key];
+        const x = frames[0] ? frames[0].x : MID_X;
+        const y = frames[0] ? frames[0].y : 20;
+        const e = makeEntity(kind, key, x, y);
+        entities.push(e);
+        have.add(key);
+        if (kind === "def") {
+          const n = parseInt(key.replace(/\D/g, ""), 10);
+          if (!isNaN(n)) nextDef = Math.max(nextDef, n + 1);
+        }
+        if (kind === "att") {
+          const n = parseInt(key.replace(/\D/g, ""), 10);
+          if (!isNaN(n)) nextAtt = Math.max(nextAtt, n + 1);
+        }
+      }
+      // Keep only entities referenced by the script (clean scene load)
+      const allow = new Set(needed);
+      entities = entities.filter((e) => allow.has(e.id));
+      if (!entities.some((e) => e.id === "ball") && sc.objects.ball) {
+        const f = sc.objects.ball[0];
+        entities.push(makeEntity("ball", "ball", f.x, f.y));
+      }
+      if (!entities.some((e) => e.id === "gk") && sc.objects.gk) {
+        const f = sc.objects.gk[0];
+        entities.push(makeEntity("gk", "gk", f.x, f.y));
+      }
+      syncAddButtons();
+    }
+
+    function setScript(sc, jumpToStart) {
+      playback.script = sc;
+      playback.t = jumpToStart ? 0 : playback.t;
+      const dur = Number(sc.duration) || guessDuration(sc);
+      sc.duration = dur;
+      scrubber.max = Math.max(1, Math.round(dur * 1000));
+      timeTotal.textContent = dur.toFixed(1) + " s";
+      applyScriptAt(playback.t);
+      // Keep selection if that id still exists after script entity sync
+      if (selectedId && !entities.some((e) => e.id === selectedId)) selectedId = null;
+      updateTimeUI();
+      scriptArea.value = JSON.stringify(sc, null, 2);
+      scheduleDraw();
+    }
+
+    function guessDuration(sc) {
+      let m = 0;
+      for (const frames of Object.values(sc.objects || {})) {
+        for (const f of frames) m = Math.max(m, Number(f.t) || 0);
+      }
+      return m || 1;
+    }
+
+    function updateTimeUI() {
+      timeNow.textContent = playback.t.toFixed(1) + " s";
+      scrubber.value = String(Math.round(playback.t * 1000));
+    }
+
+    function playLoop(ts) {
+      if (!playback.playing) return;
+      if (!playback.lastTs) playback.lastTs = ts;
+      const dt = Math.min(0.05, (ts - playback.lastTs) / 1000);
+      playback.lastTs = ts;
+      playback.t += dt;
+      const dur = playback.script.duration;
+      if (playback.t >= dur) {
+        playback.t = dur;
+        applyScriptAt(playback.t);
+        updateTimeUI();
+        render();
+        stopPlayback(false);
+        return;
+      }
+      applyScriptAt(playback.t);
+      updateTimeUI();
+      render();
+      playback.raf = requestAnimationFrame(playLoop);
+    }
+
+    function startPlayback() {
+      if (!playback.script) setScript(SAMPLE_1, true);
+      if (playback.t >= playback.script.duration - 1e-6) playback.t = 0;
+      playback.playing = true;
+      playback.lastTs = 0;
+      cancelAnimationFrame(playback.raf);
+      playback.raf = requestAnimationFrame(playLoop);
+    }
+
+    function pausePlayback() {
+      playback.playing = false;
+      cancelAnimationFrame(playback.raf);
+      playback.raf = 0;
+      playback.lastTs = 0;
+    }
+
+    function stopPlayback(resetT) {
+      pausePlayback();
+      if (resetT) {
+        playback.t = 0;
+        if (playback.script) applyScriptAt(0);
+        updateTimeUI();
+        scheduleDraw();
+      }
+    }
+
+    document.getElementById("btnPlay").addEventListener("click", startPlayback);
+    document.getElementById("btnPause").addEventListener("click", pausePlayback);
+    document.getElementById("btnStop").addEventListener("click", function () { stopPlayback(true); });
+    document.getElementById("btnRestart").addEventListener("click", function () {
+      stopPlayback(true);
+      startPlayback();
+    });
+    document.getElementById("btnSample1").addEventListener("click", function () {
+      stopPlayback(true);
+      setScript(JSON.parse(JSON.stringify(SAMPLE_1)), true);
+    });
+    document.getElementById("btnSample2").addEventListener("click", function () {
+      stopPlayback(true);
+      setScript(JSON.parse(JSON.stringify(SAMPLE_2)), true);
+    });
+
+    scrubber.addEventListener("input", function () {
+      if (!playback.script) return;
+      pausePlayback();
+      playback.t = Number(scrubber.value) / 1000;
+      applyScriptAt(playback.t);
+      updateTimeUI();
+      scheduleDraw();
+    });
+
+    function parseScriptText(text) {
+      const data = JSON.parse(text);
+      if (!data.objects || typeof data.objects !== "object") throw new Error("Missing objects");
+      if (!data.duration) data.duration = guessDuration(data);
+      return data;
+    }
+
+    document.getElementById("btnLoadPaste").addEventListener("click", function () {
+      try {
+        const sc = parseScriptText(scriptArea.value);
+        stopPlayback(true);
+        setScript(sc, true);
+      } catch (err) {
+        alert("JSON skript není platný / Invalid script JSON:\n" + err.message);
+      }
+    });
+
+    document.getElementById("fileInput").addEventListener("change", function (ev) {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function () {
+        try {
+          const sc = parseScriptText(String(reader.result));
+          stopPlayback(true);
+          setScript(sc, true);
+        } catch (err) {
+          alert("JSON skript není platný / Invalid script JSON:\n" + err.message);
+        }
+      };
+      reader.readAsText(file);
+      ev.target.value = "";
+    });
+
+    document.getElementById("btnExport").addEventListener("click", function () {
+      const objects = {};
+      for (const e of entities) {
+        objects[e.id] = [{ t: 0, x: round2(e.x), y: round2(e.y) }];
+      }
+      const snippet = {
+        name: "snapshot",
+        duration: 1,
+        objects
+      };
+      scriptArea.value = JSON.stringify(snippet, null, 2);
+    });
+
+    function round2(n) { return Math.round(n * 100) / 100; }
+
+    // --- Resize ---
+    window.addEventListener("resize", function () {
+      fitCanvas();
+      scheduleDraw();
+    });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", function () {
+        fitCanvas();
+        scheduleDraw();
+      });
+    }
+
+    // --- Boot ---
+    fitCanvas();
+    defaultSetup();
+    // Bake sample into textarea + scrubber so Play works immediately
+    playback.script = JSON.parse(JSON.stringify(SAMPLE_1));
+    scriptArea.value = JSON.stringify(SAMPLE_1, null, 2);
+    scrubber.max = Math.round(SAMPLE_1.duration * 1000);
+    timeTotal.textContent = SAMPLE_1.duration.toFixed(1) + " s";
+    playback.t = 0;
+    updateTimeUI();
+    syncAddButtons();
+    render();
+  })();
+  </script>
+</body>
+</html>
